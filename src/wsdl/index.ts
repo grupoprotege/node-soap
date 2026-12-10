@@ -660,7 +660,8 @@ export class WSDL {
     nsURI = nsURI || defs.xmlns[nsPrefix];
     nsPrefix = nsPrefix === TNS_PREFIX ? '' : nsPrefix + ':';
 
-    parts.push(['<', nsPrefix, name, '>'].join(''));
+    // Totvs: elemento raiz da operação sem prefixo de namespace (o Datasul não aceita o prefixo)
+    parts.push(['<', name, '>'].join(''));
 
     for (const key in params) {
       if (!Object.prototype.hasOwnProperty.call(params, key)) {
@@ -685,7 +686,7 @@ export class WSDL {
         }
       }
     }
-    parts.push(['</', nsPrefix, name, '>'].join(''));
+    parts.push(['</', name, '>'].join(''));
     return parts.join('');
   }
 

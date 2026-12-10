@@ -37,7 +37,8 @@
     "postcover": "node ./scripts/update-coverage-badge.mjs",
     "cover:badge": "npm run cover && npm run postcover",
     "docs": "typedoc --out docs",
-    "test": "TZ=UTC mocha --timeout 15000 --bail --exit test/*-test.js test/security/*.js"
+    "test": "TZ=UTC mocha --timeout 15000 --bail --exit test/*-test.js test/security/*.js",
+    "prepare": "npm run build"
   },
   "keywords": [
     "soap"
