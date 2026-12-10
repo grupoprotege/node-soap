@@ -1,8 +1,16 @@
-
 interface INamespace {
   declared: boolean;
   prefix: string;
   uri: string;
+}
+
+function setNamespace(target: object, key: string, value: INamespace): void {
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable: true,
+    value,
+    writable: true,
+  });
 }
 
 /**
@@ -13,11 +21,11 @@ interface INamespace {
  */
 class NamespaceScope {
   public parent: NamespaceScope;
-  public namespaces: {[key: string]: INamespace};
+  public namespaces: { [key: string]: INamespace };
 
   constructor(parent: NamespaceScope) {
     this.parent = parent;
-    this.namespaces = {};
+    this.namespaces = Object.create(null);
   }
 
   /**
@@ -32,8 +40,8 @@ class NamespaceScope {
         return 'http://www.w3.org/XML/1998/namespace';
       case 'xmlns':
         return 'http://www.w3.org/2000/xmlns/';
-      default:
-        const nsUri = this.namespaces[prefix];
+      default: {
+        const nsUri = Object.prototype.hasOwnProperty.call(this.namespaces, prefix) ? this.namespaces[prefix] : undefined;
         /*jshint -W116 */
         if (nsUri != null) {
           return nsUri.uri;
@@ -42,6 +50,7 @@ class NamespaceScope {
         } else {
           return null;
         }
+      }
     }
   }
 
@@ -59,8 +68,8 @@ class NamespaceScope {
           prefix: 'xmlns',
           declared: true,
         };
-      default:
-        const mapping = this.namespaces[prefix];
+      default: {
+        const mapping = Object.prototype.hasOwnProperty.call(this.namespaces, prefix) ? this.namespaces[prefix] : undefined;
         /*jshint -W116 */
         if (mapping != null) {
           return mapping;
@@ -69,6 +78,7 @@ class NamespaceScope {
         } else {
           return null;
         }
+      }
     }
   }
 
@@ -85,7 +95,7 @@ class NamespaceScope {
       case 'http://www.w3.org/2000/xmlns/':
         return 'xmlns';
       default:
-        for (const p in this.namespaces) {
+        for (const p of Object.keys(this.namespaces)) {
           if (this.namespaces[p].uri === nsUri) {
             return p;
           }
@@ -128,11 +138,11 @@ export class NamespaceContext {
       return false;
     }
     if (this.currentScope) {
-      this.currentScope.namespaces[prefix] = {
+      setNamespace(this.currentScope.namespaces, prefix, {
         uri: nsUri,
         prefix: prefix,
         declared: false,
-      };
+      });
       return true;
     }
     return false;
@@ -196,7 +206,7 @@ export class NamespaceContext {
     } else {
       // Try to generate a unique namespace
       while (true) {
-        prefix = 'ns' + (++this.prefixCount);
+        prefix = 'ns' + ++this.prefixCount;
         if (!this.getNamespaceURI(prefix)) {
           // The prefix is not used
           break;
@@ -219,11 +229,11 @@ export class NamespaceContext {
       if (mapping && mapping.uri === nsUri && mapping.declared) {
         return false;
       }
-      this.currentScope.namespaces[prefix] = {
+      setNamespace(this.currentScope.namespaces, prefix, {
         uri: nsUri,
         prefix: prefix,
         declared: true,
-      };
+      });
       return true;
     }
     return false;
